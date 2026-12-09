@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CCTV FINAL - 100%</title>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box;font-family:sans-serif}
+  body{background:#050810;color:white;text-align:center;padding:20px}
+  .box{background:#0d1326;border:1px solid #00e5ff44;border-radius:20px;padding:20px;max-width:500px;margin:20px auto}
+  input{width:100%;padding:14px;border-radius:12px;border:1px solid #333;background:#000;color:white;font-size:18px;text-align:center;margin:10px 0}
+  button{width:100%;padding:14px;border:none;border-radius:12px;font-size:17px;font-weight:800;cursor:pointer;margin:6px 0}
+  .btn-cam{background:#00e5ff;color:#000} .btn-view{background:#a100ff;color:white}
+  video{width:100%;border-radius:16px;background:#000;margin-top:12px;min-height:280px}
+  #status{color:#00e5ff;margin-top:10px;font-size:14px;line-height:1.6;white-space:pre-line}
+  #playBtn{background:#00ff88;color:#000;display:none;font-size:20px;padding:18px}
+</style>
+</head>
+<body>
+
+<!-- MAIN -->
+<div id="mainBox">
+<h1>CCTV <span style="color:#00e5ff">LIVE</span> FINAL</h1>
+<div class="box" id="home">
+  <p>Room Code copy karke dusre phone me daalo</p>
+  <input id="roomCode" placeholder="Room Code">
+  <button style="background:#222;color:white" onclick="makeCode()">🔄 Naya Room Code Banao</button>
+  <button class="btn-cam" onclick="startCamera()">📹 CAMERA MODE</button>
+  <button class="btn-view" onclick="startViewer()">👀 VIEWER MODE</button>
+  <p style="color:#888;font-size:13px;margin-top:10px">STEP 1: Camera Phone pe CAMERA MODE<br>STEP 2: READY likha aaye tabhi VIEWER MODE</p>
+</div>
+<div class="box" id="liveBox" style="display:none">
+  <h3 id="liveTitle">LIVE</h3>
+  <video id="myVideo" autoplay playsinline muted></video>
+  <video id="remoteVideo" autoplay playsinline muted controls></video>
+  <button id="playBtn" onclick="forcePlay()">▶️ VIDEO CHALU KARO - Yaha Click Karo</button>
+  <p id="status">Connecting...</p>
+  <p id="debug" style="color:#ffcc00;font-size:12px;margin-top:8px"></p>
+  <button style="background:#ff2d55;color:white" onclick="location.reload()">STOP / BAND</button>
+</div>
+</div>
+
+<script>
+let peer, myStream;
+
+function makeCode(){ document.getElementById('roomCode').value = 'CCTV-' + Math.floor(1000 + Math.random()*9000); }
+makeCode();
+function getRoom(){ let c=document.getElementById('roomCode').value.trim(); if(!c){alert('Room Code daalo');return null;} return 'bittu-final-'+c.toLowerCase().replace(/[^a-z0-9]/g,''); }
+function setStatus(t){ document.getElementById('status').innerText=t; }
+function setDebug(t){ document.getElementById('debug').innerText=t; }
+function forcePlay(){
+  let v=document.getElementById('remoteVideo');
+  v.muted=true; v.play().then(()=>{ setStatus('✅ LIVE - Video chal gaya!'); document.getElementById('playBtn').style.display='none'; });
+}
+
+async function startCamera(){
+  let room=getRoom(); if(!room) return;
+  document.getElementById('home').style.display='none';
+  document.getElementById('liveBox').style.display='block';
+  document.getElementById('liveTitle').innerText='📹 CAMERA - '+document.getElementById('roomCode').value;
+  document.getElementById('remoteVideo').style.display='none';
+  setStatus('Camera Allow dabao...');
+  try{
+    myStream = await navigator.mediaDevices.getUserMedia({video:{facingMode:"environment",width:{ideal:640},height:{ideal:480},frameRate:{ideal:20}},audio:false});
+    document.getElementById('myVideo').srcObject=myStream;
+    peer=new Peer(room);
+    peer.on('open',()=> setStatus('✅ READY - Ab Viewer pe VIEWER MODE dabao\nRoom: '+document.getElementById('roomCode').value));
+    peer.on('call', call=>{
+      call.answer(myStream);
+      setStatus('✅ Viewer Connected - Video bhej raha hu...');
+      call.on('close',()=> setStatus('Viewer chala gaya, phir wait kar raha hu...'));
+    });
+    peer.on('error',e=>{ if(e.type==='unavailable-id'){alert('Ye Room busy hai, Naya Code banao');location.reload();} else setStatus('Error: '+e.type+' - Reload karo'); });
+  }catch(e){ alert('Camera Allow karo: '+e.message); location.reload(); }
+}
+
+function startViewer(){
+  let room=getRoom(); if(!room) return;
+  document.getElementById('home').style.display='none';
+  document.getElementById('liveBox').style.display='block';
+  document.getElementById('liveTitle').innerText='👀 VIEWER - '+document.getElementById('roomCode').value;
+  document.getElementById('myVideo').style.display='none';
+  document.getElementById('remoteVideo').style.display='block';
+  setStatus('Viewer ready...');
+  peer=new Peer();
+  peer.on('open',()=> tryCall(1));
+  function tryCall(attempt){
+    setStatus('Try '+attempt+' - Camera ko call kar raha hu...\nCamera Phone pe READY hona chahiye');
+    let canvas=document.createElement('canvas'); canvas.width=10; canvas.height=10;
+    let dummy=canvas.captureStream();
+    let call=peer.call(room, dummy);
+    if(!call){ setTimeout(()=>tryCall(attempt+1),3000); return; }
+    call.on('stream', stream=>{
+      let v=document.getElementById('remoteVideo');
+      v.srcObject=stream;
+      setDebug('Video Track: '+stream.getVideoTracks().length+' | Agar 1 hai to video aa raha hai');
+      v.muted=true;
+      v.play().then(()=>{ setStatus('✅ LIVE - Video aa gaya!'); document.getElementById('playBtn').style.display='none'; })
+      .catch(()=>{ setStatus('✅ Connected hai, Video ruka hai\nNeeche GREEN button pe CLICK karo'); document.getElementById('playBtn').style.display='block'; });
+      setTimeout(()=>{ if(v.videoWidth===0){ setStatus('✅ Connected hai, Video black hai\nGREEN button pe CLICK karo'); document.getElementById('playBtn').style.display='block'; } },2000);
+    });
+    call.on('error',()=> setTimeout(()=>tryCall(attempt+1),3000));
+    setTimeout(()=>{ let v=document.getElementById('remoteVideo'); if(!v.srcObject && attempt<10) tryCall(attempt+1); },4000);
+  }
+  peer.on('error',e=>{ if(e.type==='peer-unavailable') setStatus('❌ Camera Phone pehle CAMERA MODE on karo, READY aane do'); else setStatus('Error: '+e.type); });
+}
+</script>
+</body>
+</html>
